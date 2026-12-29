@@ -1,0 +1,31 @@
+# Copies the newest installer and APK here, under names that never change, so the site's download buttons always work
+name: Downloads
+on:
+  push:
+    paths: [".github/workflows/downloads.yml"]
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: downloads
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -e
+          latest() { curl -fsSIL -o /dev/null -w '%{url_effective}' "https://github.com/sammirr/$1/releases/latest" | sed -n 's#.*/releases/tag/v\{0,1\}\([0-9.]*\)$#\1#p' || true; }
+          W=$(latest port2port-Windows); A=$(latest port2port-Android); echo "windows=$W android=$A"
+          if [ -z "$W" ] || [ "$W" != "$A" ]; then echo "Not open, or the two versions differ: nothing to do"; exit 0; fi
+          if gh release view "r$W" >/dev/null 2>&1; then echo "r$W is already here"; exit 0; fi
+          curl -fsSL -o port2port-Setup.exe "https://github.com/sammirr/port2port-Windows/releases/download/v$W/port2port-Setup-$W.exe"
+          curl -fsSL -o port2port.apk "https://github.com/sammirr/port2port-Android/releases/download/$A/port2port-$A.apk"
+          [ "$(head -c2 port2port-Setup.exe)" = MZ ]; [ "$(stat -c%s port2port-Setup.exe)" -gt 30000000 ]
+          unzip -tq port2port.apk; [ "$(stat -c%s port2port.apk)" -gt 1000000 ]
+          sha256sum port2port-Setup.exe port2port.apk | tee SHA256.txt
+          gh release create "r$W" port2port-Setup.exe port2port.apk SHA256.txt --title "port2port" --notes "port2port for Windows and Android" --latest
