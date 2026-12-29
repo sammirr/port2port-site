@@ -56,7 +56,7 @@
 // the language chosen on the site is the language here, and the other way round
 const S=[...document.querySelectorAll('section')],P=document.getElementById('l');
 function show(l){if(!S.some(s=>s.lang==l))l='en';for(const s of S)s.hidden=s.lang!=l;document.documentElement.lang=P.value=l;document.title='port2port – '+document.querySelector('section:not([hidden]) h1').textContent}
-function pick(){let l=location.hash.slice(1);if(!S.some(s=>s.lang==l)){l='';try{l=localStorage.lang}catch(e){}}show(l)}
-P.onchange=()=>{try{localStorage.lang=P.value}catch(e){}if(location.hash)history.replaceState(null,'',location.pathname);show(P.value);scrollTo(0,0)};
+function pick(){let l=new URLSearchParams(location.search).get('l')||location.hash.slice(1);if(!S.some(s=>s.lang==l)){l='';try{l=localStorage.lang}catch(e){}}show(l)}
+P.onchange=()=>{try{localStorage.lang=P.value}catch(e){}history.replaceState(null,'',location.pathname+'?v=3&l='+P.value);show(P.value);scrollTo(0,0)};
 addEventListener('pageshow',pick);addEventListener('hashchange',pick);pick();
 </script></body></html>
