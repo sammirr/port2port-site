@@ -19,19 +19,35 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          READ_TOKEN: ${{ secrets.REPO_READ }}
         run: |
           set -e
-          latest() { curl -fsSIL -o /dev/null -w '%{url_effective}' "https://github.com/sammirr/$1/releases/latest" | sed -n 's#.*/releases/tag/v\{0,1\}\([0-9.]*\)$#\1#p' || true; }
+          # the two program repositories stay private: READ_TOKEN (secret REPO_READ, contents read-only, only these two) opens their releases
+          stop() { echo "::$1::$2"; [ "$1" = error ] && [ "$GITHUB_EVENT_NAME" != schedule ] && exit 1; exit 0; }
+          [ -n "$READ_TOKEN" ] || stop error "the secret REPO_READ is missing"
+          read_api() { GH_TOKEN="$READ_TOKEN" gh api "$@"; }
+          latest() { read_api "repos/sammirr/$1/releases/latest" -q .tag_name | sed -n 's#^v\{0,1\}\([0-9.]*\)$#\1#p' || true; }
+          fetch() {  # repository, tag, file, save as
+            id=$(read_api "repos/sammirr/$1/releases/tags/$2" -q ".assets[] | select(.name==\"$3\") | .id"); [ -n "$id" ] || return 1
+            read_api -H "Accept: application/octet-stream" "repos/sammirr/$1/releases/assets/$id" > "$4"; }
+          for r in port2port-Windows port2port-Android; do echo "$r: $(read_api "repos/sammirr/$r" -q .visibility || echo "not readable")"; done
           W=$(latest port2port-Windows); A=$(latest port2port-Android); echo "windows=$W android=$A"
-          if [ -z "$W" ] || [ "$W" != "$A" ]; then echo "Not open, or the two versions differ: nothing to do"; exit 0; fi
-          if gh release view "r$W" >/dev/null 2>&1; then echo "r$W is already here"; exit 0; fi
-          curl -fsSL -o port2port-Setup.exe "https://github.com/sammirr/port2port-Windows/releases/download/v$W/port2port-Setup-$W.exe"
-          curl -fsSL -o port2port.apk "https://github.com/sammirr/port2port-Android/releases/download/$A/port2port-$A.apk"
+          [ -n "$W" ] && [ -n "$A" ] || stop error "the releases can't be read: REPO_READ has expired or lost its rights"
+          [ "$W" = "$A" ] || stop notice "the two versions differ: one build is still running"
+          if gh release view "r$W" >/dev/null 2>&1; then
+            [ "$GITHUB_EVENT_NAME" != schedule ] || { echo "r$W is already here"; exit 0; }
+            HERE=1      # started by hand or by a push: only try the way, and compare
+          fi
+          fetch port2port-Windows "v$W" "port2port-Setup-$W.exe" port2port-Setup.exe
+          fetch port2port-Android "$A" "port2port-$A.apk" port2port.apk || fetch port2port-Android "v$A" "port2port-$A.apk" port2port.apk
           [ "$(head -c2 port2port-Setup.exe)" = MZ ]; [ "$(stat -c%s port2port-Setup.exe)" -gt 30000000 ]
           unzip -tq port2port.apk; [ "$(stat -c%s port2port.apk)" -gt 1000000 ]
           # the signature of the Windows Setup: made in the program's own build, checked by the program before it updates itself
-          SIG=""; if curl -fsSL -o port2port-Setup.exe.sig "https://github.com/sammirr/port2port-Windows/releases/download/v$W/port2port-Setup-$W.exe.sig"; then SIG=port2port-Setup.exe.sig; else rm -f port2port-Setup.exe.sig; fi
+          SIG=""; if fetch port2port-Windows "v$W" "port2port-Setup-$W.exe.sig" port2port-Setup.exe.sig; then SIG=port2port-Setup.exe.sig; else rm -f port2port-Setup.exe.sig; fi
           sha256sum port2port-Setup.exe port2port.apk | tee SHA256.txt
+          if [ -n "$HERE" ]; then
+            curl -fsSL "https://github.com/$GH_REPO/releases/download/r$W/SHA256.txt" | cmp - SHA256.txt && echo "OK: r$W here is the same as in the program repositories"; exit 0
+          fi
           gh release create "r$W" port2port-Setup.exe port2port.apk SHA256.txt $SIG --title "port2port" --notes "port2port for Windows and Android" --latest
           # the APK also lies on the site itself: the phone then downloads it without leaving the page
           git clone -q --depth 1 "https://x-access-token:$GH_TOKEN@github.com/$GH_REPO.git" site
