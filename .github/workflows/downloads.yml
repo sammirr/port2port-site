@@ -28,5 +28,7 @@ jobs:
           curl -fsSL -o port2port.apk "https://github.com/sammirr/port2port-Android/releases/download/$A/port2port-$A.apk"
           [ "$(head -c2 port2port-Setup.exe)" = MZ ]; [ "$(stat -c%s port2port-Setup.exe)" -gt 30000000 ]
           unzip -tq port2port.apk; [ "$(stat -c%s port2port.apk)" -gt 1000000 ]
+          # the signature of the Windows Setup: made in the program's own build, checked by the program before it updates itself
+          SIG=""; if curl -fsSL -o port2port-Setup.exe.sig "https://github.com/sammirr/port2port-Windows/releases/download/v$W/port2port-Setup-$W.exe.sig"; then SIG=port2port-Setup.exe.sig; else rm -f port2port-Setup.exe.sig; fi
           sha256sum port2port-Setup.exe port2port.apk | tee SHA256.txt
-          gh release create "r$W" port2port-Setup.exe port2port.apk SHA256.txt --title "port2port" --notes "port2port for Windows and Android" --latest
+          gh release create "r$W" port2port-Setup.exe port2port.apk SHA256.txt $SIG --title "port2port" --notes "port2port for Windows and Android" --latest
