@@ -9,6 +9,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  pages: write
 concurrency: downloads
 jobs:
   copy:
@@ -32,3 +33,11 @@ jobs:
           SIG=""; if curl -fsSL -o port2port-Setup.exe.sig "https://github.com/sammirr/port2port-Windows/releases/download/v$W/port2port-Setup-$W.exe.sig"; then SIG=port2port-Setup.exe.sig; else rm -f port2port-Setup.exe.sig; fi
           sha256sum port2port-Setup.exe port2port.apk | tee SHA256.txt
           gh release create "r$W" port2port-Setup.exe port2port.apk SHA256.txt $SIG --title "port2port" --notes "port2port for Windows and Android" --latest
+          # the APK also lies on the site itself: the phone then downloads it without leaving the page
+          git clone -q --depth 1 "https://x-access-token:$GH_TOKEN@github.com/$GH_REPO.git" site
+          cp port2port.apk site/port2port.apk; cd site
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name port2port; git config user.email actions@users.noreply.github.com
+            git add port2port.apk; git commit -qm "port2port.apk $W"; git push -q
+            gh api -X POST "repos/$GH_REPO/pages/builds" >/dev/null || echo "::warning::ask for a site build by hand"
+          fi
