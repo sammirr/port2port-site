@@ -1,5 +1,5 @@
 # Copies the newest installer and APK here, under names that never change, so the site's download buttons always work
-# last asked for: 1.0 (the cable window with "Open the screen", inner 20.8)
+# last asked for: 1.0 (a closed phone window stays closed, inner 20.9)
 name: Downloads
 on:
   push:
